@@ -224,6 +224,75 @@ export async function hallCard({ emoji, name, winners }) {
   return finish(canvas, ctx);
 }
 
+// ───────── Melhores do mês/ano ─────────
+// Lista de pessoas (1, 2 ou 3 colunas conforme a quantidade). `numbered` = ranking: 1 coluna, posição e resultado à direita.
+// items: [{ name, photo_url, sub?, right? }]
+async function listCard({ top, emoji, title, subtitle, items, numbered = false }) {
+  const { canvas, ctx } = await base(top);
+  txt(ctx, emoji || '🏆', 540, 520, { size: 84, base: 'middle', maxW: 120 });
+  txt(ctx, title, 540, 625, { size: 62, family: DISPLAY, color: C.deep, maxW: 860 });
+  txt(ctx, subtitle, 540, 678, { size: 30, weight: '800', color: C.muted, maxW: 860 });
+  if (!items.length) {
+    txt(ctx, 'Sem registros neste período.', 540, 1000, { size: 38, weight: '800', color: C.muted });
+    return finish(canvas, ctx);
+  }
+  const cols = numbered ? 1 : items.length <= 6 ? 1 : items.length <= 14 ? 2 : 3;
+  const shown = items.slice(0, numbered ? 10 : { 1: 6, 2: 14, 3: 27 }[cols]);
+  const rows = Math.ceil(shown.length / cols);
+  const topY = 720, rh = Math.min(150, Math.floor(930 / rows)), cw = 900 / cols;
+  const r = Math.min(44, Math.floor((rh - 24) / 2));
+  const fs = numbered ? 38 : [0, 38, 30, 26][cols];
+  for (let i = 0; i < shown.length; i++) {
+    const it = shown[i];
+    const x = 90 + (i % cols) * cw, y = topY + Math.floor(i / cols) * rh, cy = y + rh / 2;
+    ctx.fillStyle = (Math.floor(i / cols) + (i % cols)) % 2 ? '#fff' : C.soft; rr(ctx, x + 4, y + 4, cw - 8, rh - 8, 24); ctx.fill();
+    let ax = x + 18 + r;
+    if (numbered) { txt(ctx, String(i + 1), x + 52, cy, { size: 36, family: DISPLAY, color: C.leaf, base: 'middle', maxW: 70 }); ax = x + 110 + r; }
+    await avatar(ctx, it, ax, cy, r, 6);
+    const tx = ax + r + 16, rightW = it.right ? 190 : 0, maxW = x + cw - 18 - tx - rightW;
+    if (it.sub) {
+      txt(ctx, it.name, tx, cy - 6, { size: fs, family: DISPLAY, color: C.deep, align: 'left', maxW });
+      txt(ctx, it.sub, tx, cy + fs * 0.9, { size: Math.max(22, fs - 12), weight: '800', color: C.muted, align: 'left', maxW });
+    } else {
+      txt(ctx, it.name, tx, cy, { size: fs, family: DISPLAY, color: C.deep, align: 'left', base: 'middle', maxW });
+    }
+    if (it.right) txt(ctx, it.right, x + cw - 24, cy, { size: 36, weight: '800', color: C.deep, align: 'right', base: 'middle', maxW: 180 });
+  }
+  if (items.length > shown.length) txt(ctx, `e mais ${items.length - shown.length}`, 540, 1678, { size: 26, weight: '800', color: C.muted });
+  return finish(canvas, ctx);
+}
+
+// top: "Melhores do mês" ou "Melhores do ano". players: [{ name, photo_url, wins, matches }]
+export const bestRankingCard = ({ top, subtitle, players }) => listCard({
+  top, emoji: '🏆', title: 'Top 10 jogadores', subtitle, numbered: true,
+  items: players.map((p) => ({ name: p.name, photo_url: p.photo_url, right: `${p.wins}V ${p.matches - p.wins}D` })),
+});
+
+// Eleitos de uma categoria: no mês, um por evento (data e votos); no ano, os campeões com quantidade de títulos. items já prontos.
+export const bestElectedCard = ({ top, emoji, name, subtitle, items }) => listCard({ top, emoji, title: name, subtitle, items });
+
+// Estatísticas do período em quatro quadros.
+export async function bestStatsCard({ top, subtitle, stats }) {
+  const { canvas, ctx } = await base(top);
+  txt(ctx, '📊', 540, 520, { size: 84, base: 'middle', maxW: 120 });
+  txt(ctx, 'Estatísticas', 540, 625, { size: 62, family: DISPLAY, color: C.deep, maxW: 860 });
+  txt(ctx, subtitle, 540, 678, { size: 30, weight: '800', color: C.muted, maxW: 860 });
+  const tiles = [
+    ['👥', String(stats.avgAttendance).replace('.', ','), 'Presença média'],
+    ['🏐', String(stats.matches), 'Partidas'],
+    ['🎯', String(stats.points), 'Pontos totais'],
+    ['⏱️', stats.avgMinutes == null ? '—' : `${stats.avgMinutes} min`, 'Duração média'],
+  ];
+  tiles.forEach(([icon, value, label], i) => {
+    const x = 90 + (i % 2) * 460, y = 740 + Math.floor(i / 2) * 460, cx = x + 220;
+    ctx.fillStyle = C.soft; rr(ctx, x, y, 440, 430, 40); ctx.fill();
+    txt(ctx, icon, cx, y + 105, { size: 92, base: 'middle', maxW: 120 });
+    txt(ctx, value, cx, y + 265, { size: 108, family: DISPLAY, color: C.deep, maxW: 390 });
+    txt(ctx, label, cx, y + 350, { size: 36, weight: '800', color: C.muted, maxW: 390 });
+  });
+  return finish(canvas, ctx);
+}
+
 // Quadra livre: a quadra montada (as duas linhas) e um resumo da comparação.
 // a e b: vagas (jogador ou null); rows: [{ label, a, b }]
 export async function labCard({ size, a, b, rows }) {

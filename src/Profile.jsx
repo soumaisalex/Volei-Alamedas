@@ -8,6 +8,7 @@ import DonationAdmin from './DonationAdmin.jsx';
 import ShareCard from './ShareCard.jsx';
 import Notificacoes from './Notificacoes.jsx';
 import Avaliacao from './Avaliacao.jsx';
+import MelhoresDoMes from './MelhoresDoMes.jsx';
 import PushAdmin from './PushAdmin.jsx';
 import { playerCard, trophyCard } from './cards.js';
 import { toJpeg } from './photo.js';
@@ -102,6 +103,7 @@ export default function Profile({ api, user, playerId, onBack, onSaved }) {
       {mine && <Notificacoes api={api} user={user} />}
       {mine && user.role !== 'player' && <QrAdmin />}
       {mine && user.role !== 'player' && <Avaliacao api={api} user={user} />}
+      {mine && user.role !== 'player' && <MelhoresDoMes api={api} />}
       {mine && user.role === 'admin' && <><Admin api={api} /><PushAdmin api={api} /><ContentAdmin api={api} /><DonationAdmin api={api} /><StatsAdmin api={api} /></>}
       {pwdOpen && <PasswordModal api={api} hasPassword={!!user?.has_password} onClose={() => setPwdOpen(false)} onDone={() => { setPwdOpen(false); onSaved?.(); }} />}
       {card && <ShareCard card={card} onClose={() => setCard(null)} />}
