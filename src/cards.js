@@ -226,7 +226,7 @@ export async function hallCard({ emoji, name, winners }) {
 
 // ───────── Melhores do mês/ano ─────────
 // Lista de pessoas (1, 2 ou 3 colunas conforme a quantidade). `numbered` = ranking: 1 coluna, posição e resultado à direita.
-// items: [{ name, photo_url, sub?, right? }]
+// items: [{ name, photo_url, sub?, parts?, right?, right2? }]. `parts` = pedaços da linha pequena (ex.: datas), cortados com "+N" se não couberem.
 async function listCard({ top, emoji, title, subtitle, items, numbered = false }) {
   const { canvas, ctx } = await base(top);
   txt(ctx, emoji || '🏆', 540, 520, { size: 84, base: 'middle', maxW: 120 });
@@ -236,27 +236,37 @@ async function listCard({ top, emoji, title, subtitle, items, numbered = false }
     txt(ctx, 'Sem registros neste período.', 540, 1000, { size: 38, weight: '800', color: C.muted });
     return finish(canvas, ctx);
   }
-  const cols = numbered ? 1 : items.length <= 6 ? 1 : items.length <= 14 ? 2 : 3;
-  const shown = items.slice(0, numbered ? 10 : { 1: 6, 2: 14, 3: 27 }[cols]);
-  const rows = Math.ceil(shown.length / cols);
+  const cols = 1;
+  const shown = items.slice(0, 10);
+  const rows = shown.length;
   const topY = 720, rh = Math.min(150, Math.floor(930 / rows)), cw = 900 / cols;
   const r = Math.min(44, Math.floor((rh - 24) / 2));
-  const fs = numbered ? 38 : [0, 38, 30, 26][cols];
+  const fs = 38;
   for (let i = 0; i < shown.length; i++) {
-    const it = shown[i];
+    let it = shown[i];
     const x = 90 + (i % cols) * cw, y = topY + Math.floor(i / cols) * rh, cy = y + rh / 2;
     ctx.fillStyle = (Math.floor(i / cols) + (i % cols)) % 2 ? '#fff' : C.soft; rr(ctx, x + 4, y + 4, cw - 8, rh - 8, 24); ctx.fill();
     let ax = x + 18 + r;
     if (numbered) { txt(ctx, String(i + 1), x + 52, cy, { size: 36, family: DISPLAY, color: C.leaf, base: 'middle', maxW: 70 }); ax = x + 110 + r; }
     await avatar(ctx, it, ax, cy, r, 6);
-    const tx = ax + r + 16, rightW = it.right ? 190 : 0, maxW = x + cw - 18 - tx - rightW;
+    const tx = ax + r + 16, rightW = it.right2 ? 240 : it.right ? 190 : 0, maxW = x + cw - 18 - tx - rightW;
+    const subSize = Math.max(22, fs - 12);
+    if (it.parts) {
+      ctx.font = `800 ${subSize}px ${BODY}`;
+      let k = it.parts.length, line = it.parts.join(', ');
+      while (k > 1 && ctx.measureText(line).width > maxW) { k--; line = `${it.parts.slice(0, k).join(', ')} +${it.parts.length - k}`; }
+      it = { ...it, sub: line };
+    }
     if (it.sub) {
       txt(ctx, it.name, tx, cy - 6, { size: fs, family: DISPLAY, color: C.deep, align: 'left', maxW });
       txt(ctx, it.sub, tx, cy + fs * 0.9, { size: Math.max(22, fs - 12), weight: '800', color: C.muted, align: 'left', maxW });
     } else {
       txt(ctx, it.name, tx, cy, { size: fs, family: DISPLAY, color: C.deep, align: 'left', base: 'middle', maxW });
     }
-    if (it.right) txt(ctx, it.right, x + cw - 24, cy, { size: 36, weight: '800', color: C.deep, align: 'right', base: 'middle', maxW: 180 });
+    if (it.right2) {
+      txt(ctx, it.right, x + cw - 24, cy - 6, { size: fs, family: DISPLAY, color: C.deep, align: 'right', maxW: 230 });
+      txt(ctx, it.right2, x + cw - 24, cy + fs * 0.9, { size: subSize, weight: '800', color: C.muted, align: 'right', maxW: 230 });
+    } else if (it.right) txt(ctx, it.right, x + cw - 24, cy, { size: 36, weight: '800', color: C.deep, align: 'right', base: 'middle', maxW: 180 });
   }
   if (items.length > shown.length) txt(ctx, `e mais ${items.length - shown.length}`, 540, 1678, { size: 26, weight: '800', color: C.muted });
   return finish(canvas, ctx);
@@ -268,7 +278,7 @@ export const bestRankingCard = ({ top, subtitle, players }) => listCard({
   items: players.map((p) => ({ name: p.name, photo_url: p.photo_url, right: `${p.wins}V ${p.matches - p.wins}D` })),
 });
 
-// Eleitos de uma categoria: no mês, um por evento (data e votos); no ano, os campeões com quantidade de títulos. items já prontos.
+// Eleitos de uma categoria: no mês, uma linha por pessoa (datas com votos, total de votos e de títulos); no ano, os campeões com quantidade de títulos. items já prontos.
 export const bestElectedCard = ({ top, emoji, name, subtitle, items }) => listCard({ top, emoji, title: name, subtitle, items });
 
 // Estatísticas do período em quatro quadros.

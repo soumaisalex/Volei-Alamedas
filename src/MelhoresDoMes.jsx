@@ -35,16 +35,21 @@ export default function MelhoresDoMes({ api }) {
   const top = isYear ? 'Melhores do ano' : 'Melhores do mês';
   const label = isYear ? year : monthLabel(month);
 
-  // Eleitos: no mês, um por evento (do mais antigo ao mais recente); no ano, campeões com a quantidade de títulos.
+  // Eleitos: no mês, uma linha por pessoa (datas com votos, do mais recente ao mais antigo); no ano, campeões com a quantidade de títulos.
   const elected = (c) => {
-    if (!isYear) return c.entries.map((e) => ({ ...e, sub: `${dm(e.date)} · ${plural(e.votes, 'voto', 'votos')}`, right: plural(e.votes, 'voto', 'votos') }));
     const by = new Map();
     for (const e of c.entries) {
-      const x = by.get(e.id) ?? { id: e.id, name: e.name, photo_url: e.photo_url, n: 0, votes: 0 };
-      x.n += 1; x.votes += e.votes; by.set(e.id, x);
+      const x = by.get(e.id) ?? { id: e.id, name: e.name, photo_url: e.photo_url, n: 0, votes: 0, dates: [] };
+      x.n += 1; x.votes += e.votes; x.dates.push({ date: e.date, votes: e.votes }); by.set(e.id, x);
     }
-    return [...by.values()].sort((a, b) => b.n - a.n || b.votes - a.votes || a.name.localeCompare(b.name))
-      .map((x) => ({ ...x, sub: plural(x.n, 'título', 'títulos'), right: `${x.n}x` }));
+    if (isYear) return [...by.values()].sort((a, b) => b.n - a.n || b.votes - a.votes || a.name.localeCompare(b.name))
+      .map((x) => ({ ...x, right: `${x.n}x` }));
+    return [...by.values()].map((x) => ({ ...x, dates: x.dates.sort((a, b) => b.date.localeCompare(a.date)) }))
+      .sort((a, b) => b.dates[0].date.localeCompare(a.dates[0].date) || a.name.localeCompare(b.name))
+      .map((x) => ({
+        ...x, parts: x.dates.map((t) => `${dm(t.date)} (${plural(t.votes, 'voto', 'votos')})`),
+        right: plural(x.votes, 'voto', 'votos'), right2: plural(x.n, 'título', 'títulos'),
+      }));
   };
 
   const sections = d ? [
@@ -57,7 +62,7 @@ export default function MelhoresDoMes({ api }) {
       const items = elected(c);
       return {
         key: c.id, icon: c.emoji || '🏅', title: c.name, count: plural(items.length, isYear ? 'campeão' : 'eleito', isYear ? 'campeões' : 'eleitos'), empty: !items.length,
-        rows: items.map((e, i) => ({ key: `${e.id}${i}`, lead: isYear ? null : <span className="muted">{dm(e.date)}</span>, p: e, text: e.name, strong: isYear ? `${e.n}x` : plural(e.votes, 'voto', 'votos') })),
+        rows: items.map((e, i) => ({ key: `${e.id}${i}`, p: e, text: isYear ? e.name : <>{e.name}<br /><small className="muted">{e.parts.join(', ')}</small></>, strong: isYear ? `${e.n}x` : e.right, muted: isYear ? null : e.right2 })),
         make: () => bestElectedCard({ top, emoji: c.emoji, name: c.name, subtitle: isYear ? `Campeões de ${year}` : `Eleitos de ${label}`, items }),
       };
     }),
