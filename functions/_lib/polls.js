@@ -29,25 +29,30 @@ export async function openPollsForEvent(sql, eventId, hours = 24, ctx) {
 }
 
 // Fecha a enquete e concede os troféus. Empate: todos os empatados; time vencedor: todos que jogaram por ele.
+// Troféus e fechamento são gravados juntos, numa única transação: se a requisição for interrompida antes,
+// a enquete continua aberta e é fechada na próxima vez (nunca fica "fechada sem troféu").
 // Quando a última enquete do evento fecha, avisa que os resultados saíram (ctx é opcional).
 export async function closePoll(sql, pollId, ctx) {
-  const [poll] = await sql`
-    update polls set status = 'closed', closes_at = least(closes_at, now())
-    where id = ${pollId} and status = 'open' returning id, event_id, category_id`;
+  const [poll] = await sql`select id, event_id, category_id from polls where id = ${pollId} and status = 'open'`;
   if (!poll) return false;
-  if (poll.category_id) await grantAwards(sql, poll); // enquete avulsa: sem troféu
-  if (ctx && poll.event_id) await announceResults(sql, ctx, poll.event_id);
-  return true;
+  const grants = poll.category_id ? await awardStatements(sql, poll) : []; // enquete avulsa: sem troféu
+  const res = await sql.transaction([
+    ...grants,
+    sql`update polls set status = 'closed', closes_at = least(closes_at, now()) where id = ${pollId} and status = 'open' returning id`,
+  ]);
+  const closed = res[res.length - 1].length > 0;
+  if (closed && ctx && poll.event_id) await announceResults(sql, ctx, poll.event_id);
+  return closed;
 }
 
-async function grantAwards(sql, poll) {
-  const pollId = poll.id;
+// Comandos que gravam os troféus de uma enquete (idempotentes: repetir não duplica).
+async function awardStatements(sql, poll) {
   const rows = await sql`
     select o.player_id, o.team_id, count(v.id)::int as n
     from poll_options o left join votes v on v.option_id = o.id
-    where o.poll_id = ${pollId} group by o.id`;
+    where o.poll_id = ${poll.id} group by o.id`;
   const top = Math.max(0, ...rows.map((r) => r.n));
-  if (!top) return;
+  if (!top) return [];
 
   const winners = new Set();
   for (const w of rows.filter((r) => r.n === top)) {
@@ -56,11 +61,9 @@ async function grantAwards(sql, poll) {
       for (const x of await sql`select distinct player_id from match_players where team_id = ${w.team_id}`) winners.add(x.player_id);
     }
   }
-  if (winners.size) {
-    await sql.transaction([...winners].map((pid) => sql`
-      insert into awards (poll_id, category_id, event_id, player_id, votes_count)
-      values (${pollId}, ${poll.category_id}, ${poll.event_id}, ${pid}, ${top}) on conflict do nothing`));
-  }
+  return [...winners].map((pid) => sql`
+    insert into awards (poll_id, category_id, event_id, player_id, votes_count)
+    values (${poll.id}, ${poll.category_id}, ${poll.event_id}, ${pid}, ${top}) on conflict do nothing`);
 }
 
 // Um aviso por evento (não por categoria): quem ganhou recebe o seu troféu; os demais, o aviso geral.
@@ -86,4 +89,13 @@ async function announceResults(sql, ctx, eventId) {
 
 export async function closeDue(sql, ctx) {
   for (const p of await sql`select id from polls where status = 'open' and closes_at <= now()`) await closePoll(sql, p.id, ctx);
+  // Cura: enquetes recentes fechadas com votos e sem troféu (fechamentos antigos interrompidos) recebem os troféus que faltam.
+  const missing = await sql`
+    select p.id, p.event_id, p.category_id from polls p
+    where p.status = 'closed' and p.category_id is not null and p.closes_at > now() - interval '30 days'
+      and exists (select 1 from votes v where v.poll_id = p.id) and not exists (select 1 from awards a where a.poll_id = p.id) limit 5`;
+  for (const p of missing) {
+    try { const grants = await awardStatements(sql, p); if (grants.length) await sql.transaction(grants); }
+    catch (e) { console.error('cura de troféus', e); }
+  }
 }
