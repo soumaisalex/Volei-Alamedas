@@ -35,7 +35,7 @@ export default function MelhoresDoMes({ api }) {
   const top = isYear ? 'Melhores do ano' : 'Melhores do mês';
   const label = isYear ? year : monthLabel(month);
 
-  // Eleitos: no mês, uma linha por pessoa (datas com votos, do mais recente ao mais antigo); no ano, campeões com a quantidade de títulos.
+  // Eleitos: no mês, uma linha por pessoa (datas com votos, do mais recente ao mais antigo), ordenadas por títulos; no ano, campeões com a quantidade de títulos.
   const elected = (c) => {
     const by = new Map();
     for (const e of c.entries) {
@@ -45,10 +45,10 @@ export default function MelhoresDoMes({ api }) {
     if (isYear) return [...by.values()].sort((a, b) => b.n - a.n || b.votes - a.votes || a.name.localeCompare(b.name))
       .map((x) => ({ ...x, right: `${x.n}x` }));
     return [...by.values()].map((x) => ({ ...x, dates: x.dates.sort((a, b) => b.date.localeCompare(a.date)) }))
-      .sort((a, b) => b.dates[0].date.localeCompare(a.dates[0].date) || a.name.localeCompare(b.name))
+      .sort((a, b) => b.n - a.n || b.votes - a.votes || b.dates[0].date.localeCompare(a.dates[0].date) || a.name.localeCompare(b.name))
       .map((x) => ({
         ...x, parts: x.dates.map((t) => `${dm(t.date)} (${plural(t.votes, 'voto', 'votos')})`),
-        right: plural(x.votes, 'voto', 'votos'), right2: plural(x.n, 'título', 'títulos'),
+        right: plural(x.n, 'título', 'títulos'), right2: plural(x.votes, 'voto', 'votos'),
       }));
   };
 
