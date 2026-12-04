@@ -3,6 +3,8 @@ import Person from './Person.jsx';
 import { maskPhone } from './shared.jsx';
 import { toJpeg } from './photo.js';
 
+const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
 const ROLE = { admin: 'Admin', operator: 'Operador', player: '' };
 
 // Edição de nome, celular e foto de uma pessoa (só admin).
@@ -127,12 +129,14 @@ export default function Admin({ api }) {
   const [list, setList] = useState([]);
   const [err, setErr] = useState('');
   const [issued, setIssued] = useState(null);
+  const [q, setQ] = useState('');
   const [sel, setSel] = useState(null);
   const load = useCallback(() => api('/players?all=1').then(setList).catch((e) => setErr(e.message)), [api]);
   useEffect(() => { load(); }, [load]);
   const picked = list.find((p) => p.id === sel);
-  const active = list.filter((p) => p.active);
-  const inactive = list.filter((p) => !p.active);
+  const hit = (p) => norm(p.name).includes(norm(q));
+  const active = list.filter((p) => p.active && hit(p));
+  const inactive = list.filter((p) => !p.active && hit(p));
 
   const open = (id) => { setErr(''); setIssued(null); setSel(id); };
   const change = async (body, closeAfter) => {
@@ -159,6 +163,8 @@ export default function Admin({ api }) {
       <summary><span className="grow">Operadores</span></summary>
       <p className="muted">Toque numa pessoa para ver as opções e editar nome, celular e foto. Operadores entram com senha própria.</p>
       {err && !picked && <p className="err" role="alert">{err}</p>}
+      <input type="search" placeholder="Buscar nome" aria-label="Buscar nome" value={q} onChange={(e) => setQ(e.target.value)} />
+      {!active.length && !inactive.length && !!q.trim() && <p className="muted">Ninguém com esse nome.</p>}
       <div className="pick-grid">
         {active.map((p) => (
           <Person key={p.id} name={p.name} photo_url={p.photo_url} onClick={() => open(p.id)}>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import './avaliacao.css';
+const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
 const Face = ({ p }) => (p.photo_url ? <img className="avatar" src={p.photo_url} alt="" /> : <span className="avatar">{p.name[0]}</span>);
 
@@ -7,6 +8,7 @@ const Face = ({ p }) => (p.photo_url ? <img className="avatar" src={p.photo_url}
 export default function Avaliacao({ api, user }) {
   const [list, setList] = useState([]);
   const [err, setErr] = useState('');
+  const [q, setQ] = useState('');
   const load = useCallback(() => api('/ratings').then(setList).catch((e) => setErr(e.message)), [api]);
   useEffect(() => { load(); }, [load]);
 
@@ -17,6 +19,7 @@ export default function Avaliacao({ api, user }) {
     try { await api('/ratings', { body: { player_id: p.id, rating: next } }); } catch (e) { setErr(e.message); }
     load(); // atualiza a média
   };
+  const shown = list.filter((p) => norm(p.name).includes(norm(q)));
   const pending = list.filter((p) => p.mine == null).length;
   const avg = (p) => (p.avg == null ? 'Sem notas' : `Média ${p.avg.toFixed(1).replace('.', ',')}${user.role === 'admin' ? ` (${p.n})` : ''}`);
 
@@ -25,8 +28,9 @@ export default function Avaliacao({ api, user }) {
       <summary><span className="grow">Avaliação dos jogadores</span>{!!pending && <small className="muted">{pending} por avaliar</small>}</summary>
       <p className="muted">Dê a sua nota, de 1 a 5 estrelas, a cada jogador. Ela é salva ao tocar; estrelas mais claras indicam que você ainda não avaliou. Toque de novo na estrela escolhida para remover a sua nota. O sorteio dos times, dentro do evento, usa a média das notas de todos os operadores. Só operadores e admin veem as notas; a quadra livre usa só os dados do sistema.</p>
       {err && <p className="err" role="alert">{err}</p>}
+      <input type="search" placeholder="Buscar nome" aria-label="Buscar nome" value={q} onChange={(e) => setQ(e.target.value)} />
       <div>
-        {list.map((p) => (
+        {shown.map((p) => (
           <div key={p.id} className="rate-row">
             <Face p={p} />
             <div className="who">
@@ -40,6 +44,7 @@ export default function Avaliacao({ api, user }) {
           </div>
         ))}
         {!list.length && !err && <p className="muted">Carregando…</p>}
+        {!!list.length && !shown.length && <p className="muted">Ninguém com esse nome.</p>}
       </div>
     </details>
   );
