@@ -44,7 +44,7 @@ function wrap(ctx, text, maxW) {
   return lines;
 }
 
-async function base(subtitle) {
+async function base(subtitle, { compact = false } = {}) {
   await Promise.all([
     document.fonts.load(`64px ${DISPLAY}`), document.fonts.load(`800 30px ${BODY}`), document.fonts.load(`400 30px ${BODY}`),
   ]).catch(() => {});
@@ -59,6 +59,12 @@ async function base(subtitle) {
   ctx.globalAlpha = 1;
 
   const logo = await loadImg('/logo.png');
+  if (compact) { // card com foto recortada: só a logo no canto; a pessoa ocupa o topo e passa sobre a borda da folha
+    ctx.fillStyle = '#fff'; rr(ctx, 60, 100, 150, 175, 30); ctx.fill();
+    if (logo) { const h = 155, w = (h * logo.width) / logo.height; ctx.drawImage(logo, 60 + (150 - w) / 2, 110, w, h); }
+    ctx.fillStyle = '#fff'; rr(ctx, 60, 560, 960, 1100, 48); ctx.fill();
+    return { canvas, ctx };
+  }
   ctx.fillStyle = '#fff'; rr(ctx, 60, 170, 180, 210, 34); ctx.fill();
   if (logo) { const h = 186, w = (h * logo.width) / logo.height; ctx.drawImage(logo, 60 + (180 - w) / 2, 182, w, h); }
   txt(ctx, 'Vôlei Alamedas', 270, 250, { size: 50, family: DISPLAY, color: '#fff', align: 'left', maxW: 750 });
@@ -91,24 +97,40 @@ function finish(canvas, ctx) {
   return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('Falha ao gerar a imagem.'))), 'image/png'));
 }
 
-export async function playerCard({ player: p, stats: s, trophies }) {
-  const { canvas, ctx } = await base('Card do jogador');
-  await avatar(ctx, p, 540, 650, 180);
-  txt(ctx, p.name, 540, 940, { size: 70, family: DISPLAY, color: C.deep });
+// Card do jogador. cut = resultado de cutoutPhoto (foto recortada em destaque); sem ele, avatar circular.
+export async function profileCard({ player: p, stats: s, trophies }, cut = null) {
+  const { canvas, ctx } = await base('Card do jogador', { compact: !!cut });
+  let ty = 1010, trY = 1585, emY = 1655, emptyY = 1610;
+  if (cut) {
+    const { canvas: src, bbox: bb } = cut;
+    let sc = Math.min(590 / (bb.h * 0.8), 900 / bb.w, 4.5);
+    sc = Math.max(sc, 590 / bb.h);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, 700); ctx.clip();
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(src, 540 - (bb.x + bb.w / 2) * sc, 110 - bb.y * sc, src.width * sc, src.height * sc);
+    ctx.restore();
+    ctx.fillStyle = C.deep; rr(ctx, 110, 650, 860, 140, 40); ctx.fill();
+    txt(ctx, p.name, 540, 720, { size: 66, family: DISPLAY, color: '#fff', base: 'middle', maxW: 780 });
+    ty = 840; trY = 1450; emY = 1525; emptyY = 1490;
+  } else {
+    await avatar(ctx, p, 540, 650, 180);
+    txt(ctx, p.name, 540, 940, { size: 70, family: DISPLAY, color: C.deep });
+  }
   const tiles = [
     ['Partidas', s.matches], ['Vitórias', s.wins], ['Derrotas', s.losses],
     ['Aproveitamento', s.pct == null ? '—' : `${s.pct}%`], ['Maior sequência', s.best_streak], ['Eventos', s.events],
   ];
   tiles.forEach(([label, v], i) => {
-    const x = 100 + (i % 2) * 450, y = 1010 + Math.floor(i / 2) * 175;
+    const x = 100 + (i % 2) * 450, y = ty + Math.floor(i / 2) * 175;
     ctx.fillStyle = C.soft; rr(ctx, x, y, 430, 150, 30); ctx.fill();
     txt(ctx, v, x + 215, y + 84, { size: 62, family: DISPLAY, color: C.teal, maxW: 390 });
     txt(ctx, label, x + 215, y + 126, { size: 26, weight: '800', color: C.muted, maxW: 390 });
   });
   if (trophies.length) {
-    txt(ctx, 'Troféus', 540, 1585, { size: 28, weight: '800', color: C.muted });
-    txt(ctx, trophies.slice(0, 5).map((t) => `${t.emoji || '🏆'} ${t.n}`).join('    '), 540, 1655, { size: 54, weight: '800', color: C.deep });
-  } else txt(ctx, 'Ainda sem troféus.', 540, 1610, { size: 32, weight: '800', color: C.muted });
+    txt(ctx, 'Troféus', 540, trY, { size: 28, weight: '800', color: C.muted });
+    txt(ctx, trophies.slice(0, 5).map((t) => `${t.emoji || '🏆'} ${t.n}`).join('    '), 540, emY, { size: 54, weight: '800', color: C.deep });
+  } else txt(ctx, 'Ainda sem troféus.', 540, emptyY, { size: 32, weight: '800', color: C.muted });
   return finish(canvas, ctx);
 }
 

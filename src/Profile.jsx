@@ -10,8 +10,8 @@ import Notificacoes from './Notificacoes.jsx';
 import Avaliacao from './Avaliacao.jsx';
 import MelhoresDoMes from './MelhoresDoMes.jsx';
 import PushAdmin from './PushAdmin.jsx';
-import { trophyCard } from './cards.js';
-import { cutoutPhoto, profileCard } from './profileCard.js';
+import { profileCard, trophyCard } from './cards.js';
+import { cutoutPhoto } from './profileCard.js';
 import { toJpeg } from './photo.js';
 
 export default function Profile({ api, user, playerId, onBack, onSaved }) {
@@ -54,13 +54,13 @@ export default function Profile({ api, user, playerId, onBack, onSaved }) {
 
   if (!d) return <main className="screen">{err ? <p className="err" role="alert">{err}</p> : <p className="muted">Carregando…</p>}</main>;
   const { player: p, stats: s, trophies } = d;
-  const openCard = (mode, cut) => { setPrompt(null); setCard({ name: p.name, make: () => profileCard(d, mode, cut) }); };
+  const openCard = (cut) => { setPrompt(null); setCard({ name: p.name, make: () => profileCard(d, cut) }); };
   const shareProfile = async () => {
     if (!p.photo_url) { setPrompt('nophoto'); return; }
     setPrep(true);
     const cut = await cutoutPhoto(p.photo_url);
     setPrep(false);
-    if (cut) openCard('cut', cut); else setPrompt('nocut');
+    if (cut) openCard(cut); else setPrompt('nocut');
   };
   const pickFromPrompt = async (e) => { await pickPhoto(e); setPrompt(null); };
   const tiles = [
@@ -124,8 +124,8 @@ export default function Profile({ api, user, playerId, onBack, onSaved }) {
             <h3>{prompt === 'nophoto' ? 'Este perfil ainda não tem foto' : 'Não consegui recortar esta foto'}</h3>
             <p className="muted">
               {prompt === 'nophoto'
-                ? `O card fica melhor com a foto recortada.${mine ? ' Adicione uma foto ou continue sem ela' : ' Você pode continuar sem foto'}: a logo do vôlei ocupa o centro.`
-                : `O fundo está difícil de separar.${mine ? ' Troque por uma foto com a pessoa de frente e fundo mais liso, use' : ' Você pode usar'} a foto inteira ou continuar sem foto.`}
+                ? `O card fica melhor com a foto recortada.${mine ? ' Adicione uma foto ou continue sem ela' : ' Você pode continuar sem foto'}: o card usa o avatar circular.`
+                : `O fundo está difícil de separar.${mine ? ' Troque por uma foto com a pessoa de frente e fundo mais liso ou use' : ' Você pode usar'} a foto em círculo.`}
             </p>
             {mine && (
               <label className="btn primary">
@@ -133,8 +133,8 @@ export default function Profile({ api, user, playerId, onBack, onSaved }) {
                 <input className="sr" type="file" accept="image/*" onChange={pickFromPrompt} disabled={busy} />
               </label>
             )}
-            {prompt === 'nocut' && <button className="btn" onClick={() => openCard('full')}>Usar a foto inteira</button>}
-            <button className="btn ghost" onClick={() => openCard('logo')}>Continuar sem foto</button>
+            {prompt === 'nocut' && <button className="btn" onClick={() => openCard()}>Usar a foto em círculo</button>}
+            {prompt === 'nophoto' && <button className="btn ghost" onClick={() => openCard()}>Continuar sem foto</button>}
             <button className="btn ghost" onClick={() => setPrompt(null)}>Cancelar</button>
           </div>
         </div>
